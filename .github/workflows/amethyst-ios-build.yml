@@ -1,0 +1,58 @@
+name: Build Amethyst for iPad
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/amethyst-ios-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out Amethyst and its dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '8'
+
+      - name: Install build tools
+        run: brew install make ldid
+
+      - name: Build the full IPA
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          gmake -j2 package PLATFORM=2 BOOTJDK="$JAVA_HOME/bin"
+
+      - name: Check the package
+        shell: bash
+        run: |
+          shopt -s nullglob
+          packages=(artifacts/*.ipa)
+          if [[ ${#packages[@]} -ne 1 ]]; then
+            echo "Expected exactly one full IPA, found ${#packages[@]}." >&2
+            exit 1
+          fi
+          unzip -tq "${packages[0]}"
+          unzip -Z1 "${packages[0]}" > ipa-contents.txt
+          grep -q '^Payload/AngelAuraAmethyst.app/AngelAuraAmethyst$' ipa-contents.txt
+          grep -q '^Payload/AngelAuraAmethyst.app/java_runtimes/java-8-openjdk/' ipa-contents.txt
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: amethyst-ios-full
+          path: artifacts/*.ipa
+          if-no-files-found: error
