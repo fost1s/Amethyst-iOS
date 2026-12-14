@@ -16,18 +16,41 @@ jobs:
 
     steps:
       - name: Check out Amethyst and its dependencies
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           submodules: recursive
 
       - name: Set up Java 8
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: zulu
           java-version: '8'
 
       - name: Install build tools
-        run: brew install make ldid
+        shell: bash
+        run: |
+          tool_root="$RUNNER_TEMP/amethyst-tools"
+          mkdir -p "$tool_root/bin"
+          cd "$tool_root"
+
+          curl --fail --location --silent --show-error --retry 3 \
+            https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz -o make.tar.gz
+          echo 'dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3  make.tar.gz' | shasum -a 256 -c -
+          tar -xzf make.tar.gz
+          (
+            cd make-4.4.1
+            ./configure --prefix="$tool_root" --program-prefix=g --without-guile
+            make -j2
+            make install
+          )
+
+          curl --fail --location --silent --show-error --retry 3 \
+            https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64 \
+            -o bin/ldid
+          echo 'd15baf446b7908b202210f3d852e8ba794c6fba4d7f83fe55f9db89b2a2ff9f6  bin/ldid' | shasum -a 256 -c -
+          chmod +x bin/ldid
+          bin/gmake --version
+          echo "$tool_root/bin" >> "$GITHUB_PATH"
 
       - name: Build the full IPA
         shell: bash
